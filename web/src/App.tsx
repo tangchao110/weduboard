@@ -10,6 +10,7 @@ import { screenToWorld, zoomAt } from './board/camera';
 import { elementsBBox, isEmptyBBox, textElWithSize } from './board/geometry';
 import { uid } from './lib/id';
 import { useLocal, useOnline } from './lib/useLocal';
+import { isHtmlPreview } from './lib/backend';
 import { createBoard, flushAutosave, switchToBoard, useAutosave } from './persistence/autosave';
 import { db, onStorageNotice, probe, useSyncStatus } from './persistence/storage';
 import type { BoardSession } from './board/store';
@@ -147,7 +148,7 @@ export function App() {
   // 进入软件时静默检查最新版本（正式桌面端走原生 Updater；浏览器/开发态通过 /api/version/latest 检查）
   const desktopUpdateReadyState = desktopUpdate === null ? null : desktopUpdate.supported;
   useEffect(() => {
-    if (projector || !online || store.board.tutorial) return;
+    if (isHtmlPreview || projector || !online || store.board.tutorial) return;
     const bridge = getDesktopBridge();
     if (bridge && desktopUpdateReadyState === null) return;
     if (bridge && desktopUpdateReadyState === true) return;
@@ -217,7 +218,7 @@ export function App() {
     const onCmdKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        if (present || store.board.tutorial) return;
+        if (isHtmlPreview || present || store.board.tutorial) return;
         ui.setCommandOpen(!ui.get().commandOpen);
       }
     };
@@ -249,7 +250,7 @@ export function App() {
     bankImportStore.configure(notify);
   }, [notify]);
   useEffect(() => {
-    if (online && !store.board.tutorial && !projector) {
+    if (!isHtmlPreview && online && !store.board.tutorial && !projector) {
       void bankImportStore.refresh();
     }
   }, [online, projector]);
@@ -453,8 +454,9 @@ export function App() {
     ui.open({ kind: 'tree', focus: id });
   };
 
-  // ---------- 插入图片（文件选择 / 拖放 / 粘贴；只在本机处理与保存） ----------
+  // ---------- 插入图片（文件选择 / 拖放 / 粘贴） ----------
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const previewImageNoticeSeen = useRef(false);
   const [imageBusy, setImageBusy] = useState(false);
   const [dropHint, setDropHint] = useState(false);
   const imageBlockReason = (): string | null => {
@@ -475,8 +477,17 @@ export function App() {
       return;
     }
     setImageBusy(true);
-    if (files.length > 1 || files[0].size > 2_000_000) notify('正在处理图片…');
     try {
+      if (isHtmlPreview && !previewImageNoticeSeen.current) {
+        const confirmed = await askConfirm({
+          title: '将图片导入试用工作区？',
+          message: '导入的整张图片会保存到试用后台。请使用测试题图或先移除学生姓名等个人信息。',
+          confirmLabel: '导入图片',
+        });
+        if (!confirmed) return;
+        previewImageNoticeSeen.current = true;
+      }
+      if (files.length > 1 || files[0].size > 2_000_000) notify('正在处理图片…');
       const r = await insertImageFiles(files, at);
       for (const e of r.errors) notify(e, 'error');
       if (r.inserted) {
@@ -592,8 +603,9 @@ export function App() {
   const viewport = store.board.viewport;
   const selection = store.selection;
   const onTutorialBoard = tourActive && !!store.board.tutorial;
-  const showTourPrompt =
-    !tourPrompted && !tourActive && !present && (saveState.kind === 'fresh' || saveState.kind === 'restored') && store.board.elements.length === 0 && store.board.cards.length === 0;
+  const blankBoard = (saveState.kind === 'fresh' || saveState.kind === 'restored') &&
+    store.board.elements.length === 0 && store.board.cards.length === 0;
+  const showTourPrompt = !isHtmlPreview && !tourPrompted && !tourActive && !present && blankBoard;
 
   // 首次提示：老师已经开始书写则视为不需要，不再打扰
   useEffect(() => {
@@ -628,6 +640,17 @@ export function App() {
     store.commitAdd([
       textElWithSize({ id: uid('t_'), kind: 'text', x: edit.world.x, y: edit.world.y, text: trimmed, color, fontSize: TEXT_SIZE, createdAt: Date.now() }),
     ]);
+  };
+
+  const insertPreviewExample = () => {
+    const world = screenToWorld(viewport, { x: window.innerWidth * 0.28, y: window.innerHeight * 0.27 });
+    store.commitAdd([textElWithSize({
+      id: uid('t_'), kind: 'text', ...world,
+      text: '一元一次方程\n解方程：3x + 5 = 20。\n求 x 的值。',
+      color: '#1d1d1f', fontSize: TEXT_SIZE / viewport.zoom, createdAt: Date.now(),
+    })]);
+    setTool('lasso');
+    notify('已插入示例题，请用套索圈住题干');
   };
 
   const zoomBy = (dir: 1 | -1 | 0) => {
@@ -857,6 +880,7 @@ export function App() {
             open={settingsOpen && !present && !tourActive}
             onClose={() => setSettingsOpen(false)}
             aiConfigured={aiReady.ok}
+            managedAi={isHtmlPreview}
             subject={boardSubject}
             onChangeSubject={(sid: SubjectId) => {
               if (sid === boardSubject) return;
@@ -876,7 +900,11 @@ export function App() {
                 });
               }
             }}
-            onOpenModels={() => aiReady.kind === 'config' ? chooseAiSetup() : ui.openSettings('models')}
+            onOpenModels={() => {
+              if (isHtmlPreview) refreshHealth();
+              else if (aiReady.kind === 'config') return chooseAiSetup();
+              else ui.openSettings('models');
+            }}
             onOpenContexts={() => ui.openSettings('contexts')}
             onOpenAbout={() => ui.openSettings('about')}
             onTutorial={() => void startTour()}
@@ -913,7 +941,7 @@ export function App() {
         examActive={tourActive ? practice.panel === 'exam' : u.examOpen}
         examCount={basketBadge(tourActive ? practice.paper.length : paperState.paper?.items.length ?? 0)}
         showExam={examEntryVisible(env)}
-        onBank={() => {
+        onBank={isHtmlPreview ? undefined : () => {
           if (tourActive) openLesson('bank');
           else ui.setBankOpen(!u.bankOpen);
         }}
@@ -921,14 +949,14 @@ export function App() {
         bankImportStatus={tourActive ? 'idle' : bankImportStatus}
         bankImportPct={bankImportPct}
         bankImportTitle={tourActive ? undefined : bankImportTitle}
-        onKnowledge={() => {
+        onKnowledge={isHtmlPreview ? undefined : () => {
           if (tourActive) openLesson('knowledge');
           else ui.setKnowledgeOpen(!u.knowledgeOpen);
         }}
         knowledgeActive={tourActive ? practice.panel === 'knowledge' : u.knowledgeOpen}
         onInsertImage={openImagePicker}
         onCompose={() => (onTutorialBoard ? notify('演示教程中不使用 AI 出题：退出教程后再试') : ui.openCompose({}))}
-        onCommand={() => {
+        onCommand={isHtmlPreview ? undefined : () => {
           if (tourActive || onTutorialBoard) notify('演示教程中不使用教研编排台');
           else ui.setCommandOpen(true);
         }}
@@ -948,7 +976,7 @@ export function App() {
       />
       {dropHint && !present && (
         <div className="drop-hint" aria-hidden="true">
-          <div>松手即可插入图片（只保存在本机）</div>
+          <div>{isHtmlPreview ? '松手即可插入图片（保存在试用工作区）' : '松手即可插入图片（只保存在本机）'}</div>
         </div>
       )}
 
@@ -976,6 +1004,14 @@ export function App() {
         <div className="board-status">
           <div className="board-status-row">
             <SaveStatus state={saveState} online={online} tutorial={!!store.board.tutorial} />
+            {isHtmlPreview && !store.board.tutorial && (
+              <button type="button" className="board-credit-btn" onClick={refreshHealth} title="点击重新检查试用服务">
+                单文件试用 · {aiReady.ok ? 'AI 已接入' : health.status === 'checking' ? '检查连接中' : 'AI 未就绪'}
+              </button>
+            )}
+            {isHtmlPreview && !tourActive && blankBoard && (
+              <button type="button" className="board-credit-btn" onClick={insertPreviewExample}>插入示例题</button>
+            )}
             {!store.board.tutorial && online && health.status === 'ok' && <ModelStatus info={health.info} />}
             {!tourActive && !store.board.tutorial && (
               <button
@@ -998,7 +1034,7 @@ export function App() {
             <span>{saveState.message}</span>
             <span>现在是临时画布：可以正常书写，但不会自动保存，也不会改动你原来的数据。数据库一旦可读：若临时画布还是空的，会自动打开原板书；若已写了内容，会提示你打开，临时内容另存为新板书。</span>
           </div>
-          {sync.mode === 'error' && /体验码/.test(sync.message ?? '') && (
+          {!isHtmlPreview && sync.mode === 'error' && /体验码/.test(sync.message ?? '') && (
             <form
               className="code-form"
               onSubmit={(e) => {
@@ -1021,9 +1057,9 @@ export function App() {
       {showTourPrompt && <TourPrompt onStart={() => void startTour()} onSkip={() => setTourPrompted(true)} />}
       {tourActive && <Tutorial key={tourKey} tool={tool} onTool={setTool} practice={practice} setPractice={setPractice} onExit={(keep) => void endTour(keep)} onRestart={restartTour} />}
       {u.compose && !present && <ComposeDialog req={u.compose} aiReady={onTutorialBoard ? { ok: false, reason: '演示教程中不使用 AI' } : aiReady} notify={notify} />}
-      {!present && !onTutorialBoard && <BankDrawer aiReady={aiReady} notify={notify} />}
-      {!present && !onTutorialBoard && <KnowledgeDrawer aiReady={aiReady} notify={notify} />}
-      {!present && !onTutorialBoard && <KnowledgeGraphModal aiReady={aiReady} notify={notify} />}
+      {!isHtmlPreview && !present && !onTutorialBoard && <BankDrawer aiReady={aiReady} notify={notify} />}
+      {!isHtmlPreview && !present && !onTutorialBoard && <KnowledgeDrawer aiReady={aiReady} notify={notify} />}
+      {!isHtmlPreview && !present && !onTutorialBoard && <KnowledgeGraphModal aiReady={aiReady} notify={notify} />}
       {u.cardSel.length > 0 && !tourActive && !present && !u.examOpen && <MultiSelBar ids={u.cardSel} aiOk={!onTutorialBoard && aiReady.ok} examAllowed={examAllowed} notify={notify} />}
       {u.studio && !present && <FigureStudio req={u.studio} aiReady={onTutorialBoard ? { ok: false, reason: '演示教程中不使用 AI' } : aiReady} notify={notify} />}
       {u.settingsTab && !present && (
@@ -1034,7 +1070,7 @@ export function App() {
           notify={notify}
         />
       )}
-      {u.commandOpen && !present && !onTutorialBoard && (
+      {!isHtmlPreview && u.commandOpen && !present && !onTutorialBoard && (
         <CommandBar
           aiReady={aiReady}
           onClose={() => ui.setCommandOpen(false)}

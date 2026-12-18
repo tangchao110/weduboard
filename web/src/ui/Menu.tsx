@@ -5,6 +5,7 @@ import { createBoard, normalizeBoard, switchToBoard } from '../persistence/autos
 import { store } from '../board/store';
 import { useStore } from '../board/useStore';
 import { uid } from '../lib/id';
+import { isHtmlPreview } from '../lib/backend';
 import { resetPapers } from '../exam/paperStore';
 import { collectGarbage, readAssetBlob } from '../images/assets';
 import { tidyAll } from '../cards/arrange';
@@ -301,9 +302,11 @@ export function Menu({ onClose, penOnly, onPenOnly, showLinks, onShowLinks, expo
         <button className="menu-item" onClick={() => void restoreHistory()}>
           历史版本…<small>服务器为每块板书保留最近 30 个较早的保存（约每 5 分钟一份），可恢复为新板书</small>
         </button>
-        <button className="menu-item" onClick={() => { onClose(); onBackup(); }}>
-          数据备份与迁移…<small>换电脑时，导出或导入全部教学数据</small>
-        </button>
+        {!isHtmlPreview && (
+          <button className="menu-item" onClick={() => { onClose(); onBackup(); }}>
+            数据备份与迁移…<small>换电脑时，导出或导入全部教学数据</small>
+          </button>
+        )}
         <button className="menu-item" onClick={() => void backup()}>
           仅导出当前板书
         </button>
@@ -324,9 +327,11 @@ export function Menu({ onClose, penOnly, onPenOnly, showLinks, onShowLinks, expo
       </section>
       <section>
         <h4>设置与教研护栏</h4>
-        <button className="menu-item" onClick={() => (ui.openSettings('models'), onClose())}>
-          AI 模型与三槽位路由…<small>零配置接入云端兼容接口或本机 Ollama；识图、命题、盲算分槽路由</small>
-        </button>
+        {!isHtmlPreview && (
+          <button className="menu-item" onClick={() => (ui.openSettings('models'), onClose())}>
+            AI 模型与三槽位路由…<small>零配置接入云端兼容接口或本机 Ollama；识图、命题、盲算分槽路由</small>
+          </button>
+        )}
         <button className="menu-item" onClick={() => (ui.openSettings('contexts'), onClose())}>
           教学进度与超纲护栏…<small>设置教材章节边界与严禁超纲解法，Verifier 自动拦截修题</small>
         </button>
@@ -334,7 +339,7 @@ export function Menu({ onClose, penOnly, onPenOnly, showLinks, onShowLinks, expo
         <Switch checked={showLinks} onChange={onShowLinks} label="显示题卡与来源板书的连线" />
         <Switch checked={u.showAnswers} onChange={ui.setShowAnswers} label="备课时题卡默认展开答案" hint="默认折叠：避免不开投屏直接在一体机上讲题时学生看到答案。投屏时答案永远不直接显示（只能揭示已核对题或按住查看）" />
         <Switch checked={reviewRec} onChange={(v) => (prefs.setReviewRecognition(v), setReviewRec(v))} label="识别后先停下来核对" hint="默认：识别没有不确定项时直接生成；打开后每次都先在画布上核对再继续" />
-        <button
+        {!isHtmlPreview && <button
           className="menu-item danger"
           onClick={async () => {
             const ok = await askConfirm({
@@ -357,7 +362,7 @@ export function Menu({ onClose, penOnly, onPenOnly, showLinks, onShowLinks, expo
           }}
         >
           清空全部数据<small>服务器数据库与本机缓存；需要服务器在线</small>
-        </button>
+        </button>}
       </section>
       <section>
         <h4>关注与关于</h4>

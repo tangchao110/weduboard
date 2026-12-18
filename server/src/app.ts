@@ -19,6 +19,7 @@ import { registerHarness } from './routes/harness.js';
 import { setActiveHarnessStore } from './harness/modelRouter.js';
 import { HarnessStore } from './harness/store.js';
 import { installKnowledgeGraphAutoWeave } from './knowledgeGraph.js';
+import { registerHtmlPreview } from './htmlPreview.js';
 import type { Repo } from './storage/repo.js';
 
 export async function buildApp(
@@ -28,6 +29,7 @@ export async function buildApp(
     serveWeb?: boolean;
     webDist?: string;
     desktopToken?: string;
+    htmlPreview?: boolean;
     appVersion?: string;
     kgAutoWeaveDebounceMs?: number;
     onRegisterRoutes?: (app: FastifyInstance, repo: Repo) => void;
@@ -72,7 +74,9 @@ export async function buildApp(
   });
 
 
-  const desktopToken = opts.desktopToken ?? config.desktopToken;
+  if (opts.htmlPreview) registerHtmlPreview(app);
+
+  const desktopToken = opts.htmlPreview ? '' : opts.desktopToken ?? config.desktopToken;
   if (desktopToken) {
     const expectedHash = createHash('sha256').update(desktopToken).digest();
     app.addHook('onRequest', async (req) => {
@@ -125,7 +129,7 @@ export async function buildApp(
 
   // 生产模式：若已构建前端，则一并托管（单端口即可使用）
   const webDist = opts.webDist || config.webDist || resolve(SERVER_ROOT, '..', 'web', 'dist');
-  if (opts.serveWeb !== false && existsSync(resolve(webDist, 'index.html'))) {
+  if (!opts.htmlPreview && opts.serveWeb !== false && existsSync(resolve(webDist, 'index.html'))) {
     await app.register(fastifyStatic, { root: webDist, wildcard: false });
     app.setNotFoundHandler((req, reply) => {
       if (req.method === 'GET' && !req.url.startsWith('/api/')) return reply.sendFile('index.html');

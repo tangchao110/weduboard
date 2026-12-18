@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/backend';
 import { ApiFailure, getAccessCode } from '../ai/api';
 import { getJson, sendJson } from '../persistence/api';
 import type { SubjectId } from '../subjects/subjects';
@@ -179,7 +180,7 @@ export async function buildKnowledgeGraph(
   if (code) headers['X-Access-Code'] = code;
   let res: Response;
   try {
-    res = await fetch('/api/knowledge/graph/build', {
+    res = await apiFetch('/api/knowledge/graph/build', {
       method: 'POST',
       headers,
       body: JSON.stringify(input),

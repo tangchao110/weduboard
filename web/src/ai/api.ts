@@ -1,5 +1,6 @@
 // 前端 → 自家后端 /api。前端不持有任何模型密钥；只可能携带老师输入的体验码。
 import { store } from '../board/store';
+import { apiFetch, htmlPreviewCode, isHtmlPreview } from '../lib/backend';
 import type { ConfirmedUnderstanding, GenParams, HealthInfo, Question, Recognition, UsageInfo } from './types';
 import type { FigureSpec } from '../figures/ai/dsl';
 
@@ -15,6 +16,7 @@ export class ApiFailure extends Error {
 
 const CODE_KEY = 'wb:accessCode';
 export function getAccessCode() {
+  if (isHtmlPreview) return htmlPreviewCode;
   try {
     return localStorage.getItem(CODE_KEY) ?? '';
   } catch {
@@ -22,6 +24,7 @@ export function getAccessCode() {
   }
 }
 export function setAccessCode(code: string) {
+  if (isHtmlPreview) return;
   try {
     if (code) localStorage.setItem(CODE_KEY, code);
     else localStorage.removeItem(CODE_KEY);
@@ -63,7 +66,7 @@ async function readError(res: Response): Promise<ApiFailure> {
 
 export async function getHealth(): Promise<HealthInfo> {
   try {
-    const res = await fetch('/api/health', { signal: AbortSignal.timeout(5000), cache: 'no-store' });
+    const res = await apiFetch('/api/health', { signal: AbortSignal.timeout(5000), cache: 'no-store' });
     if (!res.ok) throw await readError(res);
     const j = (await res.json()) as HealthInfo;
     if (typeof j?.modelConfigured !== 'boolean') throw new ApiFailure('NETWORK', '无法连接 AI 服务（响应异常）。');
@@ -83,7 +86,7 @@ export interface LatestVersionInfo {
 
 export async function checkLatestVersion(): Promise<LatestVersionInfo | null> {
   try {
-    const res = await fetch('/api/version/latest', { signal: AbortSignal.timeout(5000), cache: 'no-store' });
+    const res = await apiFetch('/api/version/latest', { signal: AbortSignal.timeout(5000), cache: 'no-store' });
     if (!res.ok) return null;
     return (await res.json()) as LatestVersionInfo;
   } catch {
@@ -93,7 +96,7 @@ export async function checkLatestVersion(): Promise<LatestVersionInfo | null> {
 
 export async function getUsage(): Promise<UsageInfo> {
   try {
-    const res = await fetch('/api/usage', { headers: headers(), cache: 'no-store' });
+    const res = await apiFetch('/api/usage', { headers: headers(), cache: 'no-store' });
     if (!res.ok) throw await readError(res);
     return res.json();
   } catch (e) {
@@ -112,7 +115,7 @@ export interface RecognizeInput {
 export async function recognize(input: RecognizeInput, signal: AbortSignal): Promise<Recognition> {
   assertNotTutorial();
   try {
-    const res = await fetch('/api/recognize', { method: 'POST', headers: headers(), body: JSON.stringify(input), signal });
+    const res = await apiFetch('/api/recognize', { method: 'POST', headers: headers(), body: JSON.stringify(input), signal });
     if (!res.ok) throw await readError(res);
     return (await res.json()) as Recognition;
   } catch (e) {
@@ -122,7 +125,7 @@ export async function recognize(input: RecognizeInput, signal: AbortSignal): Pro
 
 export async function cancelJob(jobId: string) {
   try {
-    await fetch(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST', headers: headers(), body: '{}' });
+    await apiFetch(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST', headers: headers(), body: '{}' });
   } catch {
     /* 断开连接本身也会让后端停止调用 */
   }
@@ -167,7 +170,7 @@ export async function generateStream(input: GenerateInput, signal: AbortSignal, 
   assertNotTutorial();
   let res: Response;
   try {
-    res = await fetch('/api/generate', { method: 'POST', headers: headers(), body: JSON.stringify(input), signal });
+    res = await apiFetch('/api/generate', { method: 'POST', headers: headers(), body: JSON.stringify(input), signal });
   } catch (e) {
     throw networkFailure(e);
   }
@@ -235,7 +238,7 @@ export interface FigureResponse {
 export async function generateFigure(input: FigureRequestInput, signal: AbortSignal): Promise<FigureResponse> {
   assertNotTutorial();
   try {
-    const res = await fetch('/api/figure', { method: 'POST', headers: headers(), body: JSON.stringify(input), signal });
+    const res = await apiFetch('/api/figure', { method: 'POST', headers: headers(), body: JSON.stringify(input), signal });
     if (!res.ok) throw await readError(res);
     return (await res.json()) as FigureResponse;
   } catch (e) {
@@ -269,7 +272,7 @@ export interface ImageFigureResponse {
 export async function generateImageFigure(input: ImageFigureRequestInput, signal: AbortSignal): Promise<ImageFigureResponse> {
   assertNotTutorial();
   try {
-    const res = await fetch('/api/figure/image', { method: 'POST', headers: headers(), body: JSON.stringify(input), signal });
+    const res = await apiFetch('/api/figure/image', { method: 'POST', headers: headers(), body: JSON.stringify(input), signal });
     if (!res.ok) throw await readError(res);
     return (await res.json()) as ImageFigureResponse;
   } catch (e) {
@@ -281,7 +284,7 @@ export async function generateImageFigure(input: ImageFigureRequestInput, signal
 export async function generateSketchFigure(input: import('../figures/ai/boardFigure').SketchRequestInput, signal: AbortSignal): Promise<FigureResponse> {
   assertNotTutorial();
   try {
-    const res = await fetch('/api/figure/sketch', { method: 'POST', headers: headers(), body: JSON.stringify(input), signal });
+    const res = await apiFetch('/api/figure/sketch', { method: 'POST', headers: headers(), body: JSON.stringify(input), signal });
     if (!res.ok) throw await readError(res);
     return (await res.json()) as FigureResponse;
   } catch (e) {
@@ -296,7 +299,7 @@ export async function inferKnowledge(
 ): Promise<{ id: string; knowledgePoints: string[] }[]> {
   assertNotTutorial();
   try {
-    const res = await fetch('/api/knowledge', { method: 'POST', headers: headers(), body: JSON.stringify(input), signal });
+    const res = await apiFetch('/api/knowledge', { method: 'POST', headers: headers(), body: JSON.stringify(input), signal });
     if (!res.ok) throw await readError(res);
     return ((await res.json()) as { items: { id: string; knowledgePoints: string[] }[] }).items;
   } catch (e) {

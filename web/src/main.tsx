@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { isHtmlPreview } from './lib/backend';
 import { installInputModality } from './ui/inputModality';
 import 'katex/dist/katex.min.css';
 import './styles.css';
@@ -22,7 +23,7 @@ createRoot(document.getElementById('root')!).render(
 const isDesktop =
   typeof window !== 'undefined' &&
   Boolean((window as { weduboardDesktop?: { isDesktop?: boolean } }).weduboardDesktop?.isDesktop);
-if (!isDesktop && import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
+if (!isDesktop && !isHtmlPreview && import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => undefined);
   });

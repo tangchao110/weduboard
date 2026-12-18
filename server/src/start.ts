@@ -3,6 +3,7 @@ import { config } from './config.js';
 import { openDatabase } from './storage/sqlite.js';
 import { Repo } from './storage/repo.js';
 import { buildApp } from './app.js';
+import { getHtmlPreviewDatabase } from './htmlPreview.js';
 
 export interface StartServerOptions {
   port?: number;
@@ -10,14 +11,15 @@ export interface StartServerOptions {
   dbPath?: string;
   webDist?: string;
   desktopToken?: string;
+  htmlPreview?: boolean;
   appVersion?: string;
   logger?: boolean;
   onRegisterRoutes?: (app: FastifyInstance, repo: Repo) => void;
 }
 
 export async function startServer(opts: StartServerOptions = {}) {
-  const dbPath = opts.dbPath ?? config.dbPath;
   const host = opts.host ?? config.host;
+  const dbPath = opts.htmlPreview ? getHtmlPreviewDatabase(host) : opts.dbPath ?? config.dbPath;
   const port = opts.port ?? config.port;
 
   // 数据库：启动时打开并执行迁移；打不开就不启动（避免「看起来能用但什么都没保存」）
@@ -39,6 +41,7 @@ export async function startServer(opts: StartServerOptions = {}) {
       logger: opts.logger,
       webDist: opts.webDist,
       desktopToken: opts.desktopToken,
+      htmlPreview: opts.htmlPreview,
       appVersion: opts.appVersion,
       onRegisterRoutes: opts.onRegisterRoutes,
     });

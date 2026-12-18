@@ -3,6 +3,7 @@ node_modules/
 
 # 构建产物
 dist/
+/web/dist-html/
 build/
 .desktop-bun.hutch-template.lock
 desktop-bun/.hutch/

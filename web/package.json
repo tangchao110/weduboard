@@ -8,6 +8,7 @@
     "dev": "vite --port 5173 --strictPort",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "build:html": "tsc --noEmit -p tsconfig.json && vite build --mode html-file",
     "preview": "vite preview --port 4173"
   },
   "dependencies": {

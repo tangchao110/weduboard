@@ -3,6 +3,7 @@
 // - ConflictError（409）：别处改过 —— 由 storage.ts 按「两份都保留」处理；
 // - DataApiError：其他 4xx / 507（存储空间不足等）—— 明确报错。
 import { getAccessCode } from '../ai/api';
+import { apiFetch } from '../lib/backend';
 
 export class OfflineError extends Error {
   constructor(message = '服务器暂时连不上') {
@@ -36,9 +37,9 @@ export interface Req {
 
 /** 可替换的传输层（check:sqlite 用它把请求直接接到服务端路由上，不走网络）。 */
 export type Transport = (url: string, init: RequestInit) => Promise<Response>;
-let transport: Transport = (url, init) => fetch(url, init);
+let transport: Transport = apiFetch;
 export function setTransport(t: Transport | null) {
-  transport = t ?? ((url, init) => fetch(url, init));
+  transport = t ?? apiFetch;
 }
 
 export async function request(path: string, r: Req = {}): Promise<Response> {

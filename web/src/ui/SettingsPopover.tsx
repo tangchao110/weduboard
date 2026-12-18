@@ -8,6 +8,7 @@ interface Props {
   open: boolean;
   onClose: () => void;
   aiConfigured: boolean;
+  managedAi?: boolean;
   subject: SubjectId;
   onChangeSubject: (id: SubjectId) => void;
   contexts: TeachingContextItem[];
@@ -25,6 +26,7 @@ export function SettingsPopover({
   open,
   onClose,
   aiConfigured,
+  managedAi,
   subject,
   onChangeSubject,
   contexts,
@@ -65,7 +67,7 @@ export function SettingsPopover({
   return (
     <div ref={ref} className="settings-pop" role="dialog" aria-label="设置与教研护栏">
       <div className="sp-section">
-        <div className="sp-head">AI 模型与路由</div>
+        <div className="sp-head">{managedAi ? '试用 AI 服务' : 'AI 模型与路由'}</div>
         <button
           type="button"
           className="sp-row is-card"
@@ -79,10 +81,10 @@ export function SettingsPopover({
           </span>
           <span className="sp-row-main">
             <strong>
-              {aiConfigured ? 'AI 模型与路由' : '开通 AI 识图与出题'}
-              <span className={`sp-status ${aiConfigured ? 'is-ok' : 'is-warn'}`}>{aiConfigured ? '已就绪' : '未配置'}</span>
+              {managedAi ? '检查 AI 连接' : aiConfigured ? 'AI 模型与路由' : '开通 AI 识图与出题'}
+              <span className={`sp-status ${aiConfigured ? 'is-ok' : 'is-warn'}`}>{aiConfigured ? '已就绪' : managedAi ? '未就绪' : '未配置'}</span>
             </strong>
-            <small>{aiConfigured ? '管理模型服务与任务分工' : '查看开通步骤，或连接本机 Ollama'}</small>
+            <small>{managedAi ? '模型由试用服务提供' : aiConfigured ? '管理模型服务与任务分工' : '查看开通步骤，或连接本机 Ollama'}</small>
           </span>
           <span className="sp-row-arrow">
             <Icon name="chevronRight" size={15} />
@@ -170,16 +172,18 @@ export function SettingsPopover({
         </SegGroup>
       </div>
 
-      <div className="sp-section">
-        <button type="button" className="sp-row" onClick={() => { onClose(); onBackup(); }}>
-          <span className="sp-row-icon"><Icon name="folder" size={16} /></span>
-          <span className="sp-row-main">
-            <strong>数据备份与迁移</strong>
-            <small>导出全部数据，或在新电脑上导入备份</small>
-          </span>
-          <span className="sp-row-arrow"><Icon name="chevronRight" size={15} /></span>
-        </button>
-      </div>
+      {!managedAi && (
+        <div className="sp-section">
+          <button type="button" className="sp-row" onClick={() => { onClose(); onBackup(); }}>
+            <span className="sp-row-icon"><Icon name="folder" size={16} /></span>
+            <span className="sp-row-main">
+              <strong>数据备份与迁移</strong>
+              <small>导出全部数据，或在新电脑上导入备份</small>
+            </span>
+            <span className="sp-row-arrow"><Icon name="chevronRight" size={15} /></span>
+          </button>
+        </div>
+      )}
 
       <div className="sp-foot">
         <button

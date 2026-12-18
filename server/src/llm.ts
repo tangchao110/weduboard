@@ -17,6 +17,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { config, missingModelEnv } from './config.js';
 import { ApiError, notConfiguredError } from './errors.js';
+import { isHtmlPreviewRequest } from './htmlPreview.js';
 import { modelErrorMessage, openCodeHeaders, resolveModelEndpoint, trackTokenUsage, type TokenUsage, type ResolvedEndpoint } from './harness/modelRouter.js';
 import type { ModelRole } from './harness/store.js';
 import { startModelActivity, type ModelActivity } from './modelActivity.js';
@@ -161,7 +162,7 @@ export function parseRetryAfter(v: string | null, now = Date.now()): number | nu
 const secs = (ms: number) => Math.round(ms / 1000);
 
 /** 用户看得懂的错误（中文），区分「我们停的」与「上游停的」。 */
-function toApiError(f: CallFailure, tries: number): ApiError {
+function describeCallFailure(f: CallFailure, tries: number): ApiError {
   const again = tries > 1 ? `（已自动重试 ${tries - 1} 次）` : '';
   switch (f.kind) {
     case 'ours':
@@ -206,6 +207,19 @@ function toApiError(f: CallFailure, tries: number): ApiError {
       return new ApiError('MODEL_UPSTREAM_ERROR', `模型服务返回错误（${st ? `HTTP ${st}` : '流式错误'}）${again}：${detail}`, 502);
     }
   }
+}
+
+function toApiError(f: CallFailure, tries: number): ApiError {
+  const error = describeCallFailure(f, tries);
+  if (!isHtmlPreviewRequest()) return error;
+  if (error.code === 'MODEL_UPSTREAM_ERROR') {
+    const message = error.status === 503 ? '模型服务暂时繁忙，请稍后重试。' : '模型服务暂时不可用，请稍后重试或联系试用管理员。';
+    return new ApiError(error.code, message, error.status);
+  }
+  if (error.code === 'MODEL_UPSTREAM_CANCELED') {
+    return new ApiError(error.code, '模型服务取消了这次请求，请稍后重试。', error.status);
+  }
+  return error;
 }
 
 // ---------------- 单次 HTTP 请求（流式 / 非流式） ----------------
@@ -479,7 +493,7 @@ async function rawCall(
         if (messagesHaveImage(messages) && isVisionRejectionMessage(f.upstreamMessage)) {
           throw new ApiError(
             'VISION_NOT_SUPPORTED',
-            `当前识图模型（${ep.model}）不支持直接看图（纯文本模型）。请在「设置 → 模型与路由 → 板书/截屏识别（Vision）」绑定多模态模型（如 qwen-vl-max / Qwen2.5-VL / Gemini / 本机 Ollama qwen2.5vl），或在文件夹导入中开启「纯文本模型本机 OCR + 裁图兜底」。`,
+            isHtmlPreviewRequest() ? '当前模型无法识图，请联系试用管理员。' : `当前识图模型（${ep.model}）不支持直接看图（纯文本模型）。请在「设置 → 模型与路由 → 板书/截屏识别（Vision）」绑定多模态模型（如 qwen-vl-max / Qwen2.5-VL / Gemini / 本机 Ollama qwen2.5vl），或在文件夹导入中开启「纯文本模型本机 OCR + 裁图兜底」。`,
             400,
           );
         }
@@ -582,5 +596,6 @@ export async function chatJson<S extends z.ZodTypeAny>(ctx: LlmCtx, o: JsonCallO
       content: `你上次的输出不符合要求：\n- ${errors.join('\n- ')}\n请修正并只输出完整、合法的 JSON 对象。`,
     });
   }
-  throw new ApiError('SCHEMA_INVALID', '模型输出两次都不符合结构要求，已丢弃（不展示残缺结果）。请重试。', 502, { errors: lastErrors });
+  const detail = isHtmlPreviewRequest() ? undefined : { errors: lastErrors };
+  throw new ApiError('SCHEMA_INVALID', '模型输出两次都不符合结构要求，已丢弃（不展示残缺结果）。请重试。', 502, detail);
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SUBJECTS, SUBJECT_IDS, type SubjectId } from '../subjects/subjects';
 import { useStore } from '../board/useStore';
+import { isHtmlPreview } from '../lib/backend';
 import { Select, Switch } from '../ui/controls';
 import type { SettingsTarget } from '../ui/uiStore';
 import { askConfirm } from '../ui/ChoiceDialog';
@@ -198,11 +199,12 @@ function parseSlotValue(v: string): SlotBinding | null {
 
 export function SettingsDialog({ initialTab, onClose, onChanged, notify }: Props) {
   const boardSubject = useStore((s) => s.board.subject);
-  const [tab, setTab] = useState(initialTab);
+  const availableInitialTab = isHtmlPreview && initialTab !== 'contexts' ? 'about' : initialTab;
+  const [tab, setTab] = useState<SettingsTarget>(availableInitialTab);
   const modelsTab = tab === 'models' || tab === 'setup' || tab === 'manual';
   useEffect(() => {
-    setTab(initialTab);
-  }, [initialTab]);
+    setTab(availableInitialTab);
+  }, [availableInitialTab]);
 
   // ---------- 模型路由状态 ----------
   const [data, setData] = useState<ModelSettingsResponse | null>(null);
@@ -265,7 +267,7 @@ export function SettingsDialog({ initialTab, onClose, onChanged, notify }: Props
   );
 
   useEffect(() => {
-    void loadModels();
+    if (!isHtmlPreview) void loadModels();
   }, [loadModels]);
 
   useEffect(() => {
@@ -582,16 +584,20 @@ export function SettingsDialog({ initialTab, onClose, onChanged, notify }: Props
         <header className="harness-modal-head">
           <div>
             <h3>教研工作台设置</h3>
-            <p className="muted small">本地加密存储凭据 · 按角色分工路由模型 · 考纲进度护栏自动防超纲</p>
+            <p className="muted small">{isHtmlPreview ? '试用服务提供 AI · 可设置教学进度与超纲护栏' : '本地加密存储凭据 · 按角色分工路由模型 · 考纲进度护栏自动防超纲'}</p>
           </div>
           <div className="harness-head-right">
             <SegGroup role="tablist" aria-label="设置页签">
-              <button role="tab" aria-selected={modelsTab} className={modelsTab ? 'is-on' : ''} onClick={() => setTab('models')}>
-                模型与路由
-              </button>
-              <button role="tab" aria-selected={tab === 'usage'} className={tab === 'usage' ? 'is-on' : ''} onClick={() => setTab('usage')}>
-                Token 用量
-              </button>
+              {!isHtmlPreview && (
+                <>
+                  <button role="tab" aria-selected={modelsTab} className={modelsTab ? 'is-on' : ''} onClick={() => setTab('models')}>
+                    模型与路由
+                  </button>
+                  <button role="tab" aria-selected={tab === 'usage'} className={tab === 'usage' ? 'is-on' : ''} onClick={() => setTab('usage')}>
+                    Token 用量
+                  </button>
+                </>
+              )}
               <button role="tab" aria-selected={tab === 'contexts'} className={tab === 'contexts' ? 'is-on' : ''} onClick={() => setTab('contexts')}>
                 教学进度与超纲护栏
               </button>

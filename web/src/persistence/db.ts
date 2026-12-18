@@ -11,8 +11,9 @@
 import { inferBoardSubject } from '../subjects/subjects';
 import type { Board } from '../board/store';
 import type { ExamPaper } from '../exam/types';
+import { htmlPreviewCacheNamespace } from '../lib/backend';
 
-const DB_NAME = 'weduboard';
+const DB_NAME = htmlPreviewCacheNamespace ? `weduboard-html-${htmlPreviewCacheNamespace}` : 'weduboard';
 const DB_VERSION = 4;
 const BOARDS = 'boards';
 const SNAPSHOTS = 'snapshots';

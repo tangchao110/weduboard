@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/backend';
 import { ApiFailure, getAccessCode } from '../ai/api';
 import type { VisionCapability } from '../ai/types';
 import { store } from '../board/store';
@@ -68,7 +69,7 @@ export async function extractBankFromImage(
   if (code) headers['X-Access-Code'] = code;
   let res: Response;
   try {
-    res = await fetch('/api/bank/extract', { method: 'POST', headers, body: JSON.stringify(input), signal });
+    res = await apiFetch('/api/bank/extract', { method: 'POST', headers, body: JSON.stringify(input), signal });
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw new ApiFailure('ABORTED', '已取消');
     throw new ApiFailure('NETWORK', navigator.onLine ? '无法连接 AI 服务，请稍后重试。' : '当前处于离线状态，图片识别需要网络。');
@@ -116,7 +117,7 @@ async function bankImportFetch<T>(path: string, init: RequestInit = {}): Promise
   if (code) headers.set('X-Access-Code', code);
   let res: Response;
   try {
-    res = await fetch(`/api/bank/import-jobs${path}`, { ...init, headers, cache: 'no-store' });
+    res = await apiFetch(`/api/bank/import-jobs${path}`, { ...init, headers, cache: 'no-store' });
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw new ApiFailure('ABORTED', '已取消');
     throw new ApiFailure('NETWORK', '无法连接本地服务，请稍后重试。');
@@ -244,7 +245,7 @@ export function subscribeBankImportEvents(jobId: string, onEvent: (ev: BankImpor
 
   void (async () => {
     try {
-      const res = await fetch(`/api/bank/import-jobs/${encodeURIComponent(jobId)}/events`, {
+      const res = await apiFetch(`/api/bank/import-jobs/${encodeURIComponent(jobId)}/events`, {
         headers,
         cache: 'no-store',
         signal: ac.signal,

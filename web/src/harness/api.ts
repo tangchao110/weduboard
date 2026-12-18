@@ -1,4 +1,5 @@
 // 教研工作台（Harness）前端接口客户端：模型路由配置、教学进度护栏卡、跨模块编排任务与教研技能。
+import { apiFetch } from '../lib/backend';
 import { ApiFailure, getAccessCode } from '../ai/api';
 import type { Question } from '../ai/types';
 
@@ -149,7 +150,7 @@ function headers(hasBody = false): Record<string, string> {
 }
 
 async function reqJson<T>(url: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(url, {
+  const res = await apiFetch(url, {
     ...init,
     headers: { ...headers(init.body !== undefined), ...(init.headers as Record<string, string> | undefined) },
     cache: 'no-store',
@@ -283,7 +284,7 @@ export async function runHarnessTaskStream(
 ): Promise<HarnessProposal> {
   let res: Response;
   try {
-    res = await fetch('/api/harness/orchestrate', {
+    res = await apiFetch('/api/harness/orchestrate', {
       method: 'POST',
       headers: headers(true),
       body: JSON.stringify(input),

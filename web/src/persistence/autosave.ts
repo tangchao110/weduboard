@@ -6,6 +6,7 @@ import { db as localDb } from './db';
 import { httpImportApi, importLocalData, importNotice, type ImportOutcome } from './migrateLocal';
 import { whenDbOpen } from './db';
 import { persistBoardAssets } from '../images/assets';
+import { isHtmlPreview } from '../lib/backend';
 import { LAST_BOARD_KEY, lateArrival, loadStartupBoard, normalizeBoard, rescueTempBoard, waitForReadable, type StartupResult } from './startup';
 
 export type SaveState =
@@ -78,6 +79,8 @@ export async function createBoard(title?: string, subject?: SubjectId) {
 // 首次运行新版：把这个浏览器 IndexedDB 里的旧数据导入服务器 SQLite（一次；服务器连不上则推迟到下次启动）
 let importInflight: Promise<ImportOutcome> | null = null;
 export function runLocalImport(onProgress?: (m: string) => void): Promise<ImportOutcome> {
+  // A single-file trial must only use the workspace issued with this file.
+  if (isHtmlPreview) return Promise.resolve({ kind: 'empty' });
   if (importInflight) return importInflight;
   importInflight = (async () => {
     const reach = await probe();

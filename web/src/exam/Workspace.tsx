@@ -4,6 +4,7 @@
 // 试卷仍是快照：加入时复制题卡内容；卷内修改只作用于本卷；规则见 docs/EXAM-PAPER.md。
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocal } from '../lib/useLocal';
+import { isHtmlPreview } from '../lib/backend';
 import { store } from '../board/store';
 import { useStore } from '../board/useStore';
 import type { Board } from '../board/store';
@@ -448,9 +449,11 @@ function SourcePane({ paper, notify, startDrag, aiReady }: { paper: ExamPaper; n
           <button role="tab" aria-selected={sourceTab === 'board'} className={sourceTab === 'board' ? 'is-on' : ''} onClick={() => setSourceTab('board')}>
             板书
           </button>
-          <button role="tab" aria-selected={sourceTab === 'bank'} className={sourceTab === 'bank' ? 'is-on' : ''} onClick={() => setSourceTab('bank')}>
-            题库
-          </button>
+          {!isHtmlPreview && (
+            <button role="tab" aria-selected={sourceTab === 'bank'} className={sourceTab === 'bank' ? 'is-on' : ''} onClick={() => setSourceTab('bank')}>
+              题库
+            </button>
+          )}
         </SegGroup>
         <span className="spacer" />
         <span className="pane-meta">{sourceTab === 'board' ? (board ? `${cards.length} 张题卡` : '') : `${bankItems.length} 题`}</span>
@@ -1159,7 +1162,7 @@ export function Workspace({ onClose, notify, aiReady = { ok: true } }: Props) {
       ) : (
         <>
           <Icon name="paper" size={36} />
-          <p>还没有试卷。试卷由白板上已有的题卡组成，只保存在本机。</p>
+          <p>{isHtmlPreview ? '还没有试卷。把白板题卡加入试卷，试卷会保存在试用工作区。' : '还没有试卷。试卷由白板上已有的题卡组成，只保存在本机。'}</p>
           <button className="btn-primary" onClick={newBlankPaper}>
             新建试卷
           </button>
@@ -1252,14 +1255,14 @@ export function Workspace({ onClose, notify, aiReady = { ok: true } }: Props) {
         </div>
         {paper && (
           <div className="ws-group ws-right">
-            <button
+            {!isHtmlPreview && <button
               type="button"
               className="btn-plain btn-sm"
               title="打开教研编排台（⌘K）：按考点结合题库与自动配图生成整套试卷蓝图"
               onClick={() => ui.setCommandOpen(true)}
             >
               <Icon name="spark" size={14} /> 教研组卷 ⌘K
-            </button>
+            </button>}
             <PaperLayoutPicker compact value={paper.layout} onChange={(layout) => updatePaper((p) => ({ ...p, layout }))} disabled={!!exporting} />
             <PaperFontPicker value={paper.typography} onChange={(typography) => updatePaper((p) => ({ ...p, typography }))} disabled={!!exporting} />
             <span className="ws-divider" />

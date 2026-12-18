@@ -7,6 +7,7 @@ import { SubjectField } from '../subjects/SubjectField';
 import { useEffect, useRef, useState } from 'react';
 import { store } from '../board/store';
 import { ensureAssets } from '../images/assets';
+import { isHtmlPreview } from '../lib/backend';
 import { TUTORIAL_PARAMS } from '../tutorial/script';
 import { Icon } from '../ui/icons';
 import type { BBox } from '../board/types';
@@ -327,8 +328,8 @@ export function QuickBar({ ids, bbox, env, health, online, onRefreshHealth, tuto
             <div className="quick-snap" data-tour="ai-preview">
               <Thumb snapshot={s.origin.snapshot} masks={s.masks} onClick={() => setMask(true)} />
               <div className="quick-snap-text">
-                <b>只发送左图</b>
-                <span className="muted small">不含整块白板与题卡。{acked ? '请确认不含学生姓名等个人信息。' : ''}</span>
+                <b>{isHtmlPreview ? 'AI 识别左侧选区' : '只发送左图'}</b>
+                <span className="muted small">{isHtmlPreview ? '板书和原始插图存于试用工作区。' : '不含整块白板与题卡。'}{acked ? '请确认不含学生姓名等个人信息。' : ''}</span>
                 {!acked && <span className="notice info small">首次使用：请确认上图不含学生姓名等个人信息（可点图遮挡）。点下方「出题」即表示已确认，之后不再提示。</span>}
               </div>
             </div>

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Tool } from '../board/types';
 import { Icon } from './icons';
+import { isHtmlPreview } from '../lib/backend';
 import { PRESENT_TOOLS as PRESENT_TOOL_LIST } from './display';
 
 export const COLORS = ['#1d1d1f', '#2b59c3', '#c8382e', '#2e7d4f', '#b8691b'];
@@ -167,7 +168,7 @@ export function Toolbar(p: Props) {
             ))}
             <button
               className="tb-btn"
-              title="插入图片（PNG / JPEG / WebP / GIF，也可拖入或粘贴；只存本机）"
+              title={isHtmlPreview ? '插入图片（PNG / JPEG / WebP / GIF，也可拖入或粘贴；保存在试用工作区）' : '插入图片（PNG / JPEG / WebP / GIF，也可拖入或粘贴；只存本机）'}
               aria-label="插入图片"
               data-tour="insert-image"
               onClick={p.onInsertImage}

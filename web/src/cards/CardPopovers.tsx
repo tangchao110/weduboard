@@ -19,6 +19,7 @@ import { saveCardToBank } from '../bank/bankOps';
 import { tidyTreeOf } from './arrange';
 import { usePaperState } from '../exam/paperStore';
 import { paperNumbers } from '../exam/basket';
+import { isHtmlPreview } from '../lib/backend';
 
 type Notify = (m: string, k?: 'info' | 'error') => void;
 
@@ -153,7 +154,7 @@ export function CardMenu({ cardId, aiReady, notify, onEdit, onTree, examAllowed 
               () => void addCardsToPaper([card], notify),
               { disabled: !!store.board.tutorial, hint: '加入当前试卷（快照；之后改题卡不影响试卷）' },
             ))}
-      {canBranch &&
+      {!isHtmlPreview && canBranch &&
         item(
           <>
             <Icon name="bank" size={16} /> 收入题库

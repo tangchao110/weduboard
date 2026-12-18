@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/backend';
 import { useEffect, useState } from 'react';
 import { getAccessCode } from './api';
 import type { HealthInfo } from './types';
@@ -22,7 +23,7 @@ export function ModelStatus({ info }: { info: HealthInfo }) {
     // 使用 fetch 携带体验码与桌面端令牌，避免把凭据写进 URL。
     async function connect() {
       try {
-        const res = await fetch('/api/usage/live', { signal, cache: 'no-store', headers: code ? { 'X-Access-Code': code } : {} });
+        const res = await apiFetch('/api/usage/live', { signal, cache: 'no-store', headers: code ? { 'X-Access-Code': code } : {} });
         if (!res.ok || !res.body) return;
         const reader = res.body.getReader();
         const decoder = new TextDecoder();

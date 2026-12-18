@@ -2,6 +2,7 @@
 // 调用模型失败时，弹出不可忽略的清晰错误详情，支持一键复制错误信息或跳转「模型与路由」排查。
 import { useEffect, useSyncExternalStore } from 'react';
 import { ApiFailure, friendlyHint } from '../ai/api';
+import { isHtmlPreview } from '../lib/backend';
 import { ui } from './uiStore';
 
 export interface ModelErrorNotice {
@@ -79,6 +80,9 @@ function extractError(error: unknown): { code: string; status: number; message: 
 }
 
 function defaultHint(code: string): string {
+  if (isHtmlPreview && ['MODEL_NOT_CONFIGURED', 'MODEL_UPSTREAM_ERROR', 'VISION_NOT_SUPPORTED', 'IMAGE_MODEL_NOT_CONFIGURED', 'ACCESS_CODE_REQUIRED', 'ACCESS_CODE_INVALID'].includes(code)) {
+    return '请重试，或把这条错误信息发给提供试用文件的人。';
+  }
   const fromApi = friendlyHint(code);
   if (fromApi) return fromApi;
   if (code === 'IMAGE_MODEL_NOT_CONFIGURED') return '请前往「设置 → 模型与路由」添加生图服务并绑定到生图槽位。';
@@ -144,7 +148,7 @@ export function ModelErrorHost({ notify }: { notify: (msg: string, kind?: 'info'
   if (!err) return null;
 
   const codeLabel = err.code ? CODE_LABELS[err.code] : '';
-  const showSettings = shouldOfferSettings(err.code);
+  const showSettings = !isHtmlPreview && shouldOfferSettings(err.code);
 
   const copyDetail = async () => {
     const lines = [

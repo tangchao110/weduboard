@@ -7,12 +7,13 @@ import { config, missingModelEnv } from './config.js';
 import { ApiError } from './errors.js';
 
 const FILE_ORIGIN = 'null';
-const ALLOWED_HEADERS = ['content-type', 'x-access-code'];
+const ALLOWED_HEADERS = ['accept', 'content-type', 'x-access-code'];
 const EXPOSED_HEADERS = 'X-Asset-Width, X-Asset-Height, X-Asset-Created';
 const previewRequests = new AsyncLocalStorage<boolean>();
 const routes: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
   [/^\/api\/(?:health|usage(?:\/live)?)$/, ['GET']],
   [/^\/api\/(?:recognize|generate|knowledge|figure(?:\/sketch)?)$/, ['POST']],
+  [/^\/api\/jobs\/[\w-]+$/, ['GET']],
   [/^\/api\/jobs\/[\w-]+\/cancel$/, ['POST']],
   [/^\/api\/settings\/contexts$/, ['GET', 'PUT']],
   [/^\/api\/settings\/contexts\/activate$/, ['POST']],

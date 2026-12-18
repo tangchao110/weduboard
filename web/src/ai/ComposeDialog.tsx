@@ -22,6 +22,7 @@ import { useStore } from '../board/useStore';
 import { SegGroup } from '../ui/Segmented';
 import { matchBank } from '../bank/api';
 import type { BankQuestion } from '../bank/types';
+import { isHtmlPreview } from '../lib/backend';
 
 type Notify = (m: string, k?: 'info' | 'error') => void;
 
@@ -78,6 +79,7 @@ export function ComposeDialog({ req, aiReady, notify }: { req: ComposeOpen; aiRe
   };
 
   useEffect(() => {
+    if (isHtmlPreview) return;
     if (!points.length) {
       setMatchedBank([]);
       return;

@@ -127,7 +127,7 @@ export async function cancelJob(jobId: string) {
   try {
     await apiFetch(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST', headers: headers(), body: '{}' });
   } catch {
-    /* 断开连接本身也会让后端停止调用 */
+    /* 服务端也会清理断开连接或停止轮询的任务。 */
   }
 }
 
@@ -165,9 +165,93 @@ export type GenEvent =
   | { event: 'done'; data: { count: number; repaired?: number; figured?: number } }
   | { event: 'error'; data: { code: string; message: string } };
 
-/** POST + SSE。逐个回调事件；流结束时 resolve。服务端 error 事件会以 ApiFailure 抛出。 */
+const PREVIEW_POLL_INTERVAL_MS = 1000;
+
+function waitForPreviewPoll(signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.reject(new ApiFailure('ABORTED', '已取消'));
+  return new Promise((resolve, reject) => {
+    const cancel = () => {
+      clearTimeout(timer);
+      reject(new ApiFailure('ABORTED', '已取消'));
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', cancel);
+      resolve();
+    }, PREVIEW_POLL_INTERVAL_MS);
+    signal.addEventListener('abort', cancel, { once: true });
+  });
+}
+
+async function requestPreviewJob<T>(path: string, options: RequestInit, signal: AbortSignal): Promise<T> {
+  const starting = options.method === 'POST';
+  for (let retries = 2; ; retries--) {
+    if (signal.aborted) throw new ApiFailure('ABORTED', '已取消');
+    const request = new AbortController();
+    const cancel = () => request.abort();
+    signal.addEventListener('abort', cancel, { once: true });
+    const timeout = setTimeout(cancel, starting ? 25_000 : 10_000);
+    try {
+      const response = await apiFetch(path, { ...options, cache: 'no-store', signal: request.signal });
+      if (!response.ok) throw await readError(response);
+      if (response.status !== (starting ? 202 : 200)) {
+        void response.body?.cancel().catch(() => {});
+        throw new ApiFailure('PREVIEW_UPDATE_REQUIRED', '试用后台尚未启用断线恢复，请联系试用版提供者。');
+      }
+      return await response.json() as T;
+    } catch (error) {
+      if (signal.aborted) throw new ApiFailure('ABORTED', '已取消');
+      const failure = request.signal.aborted ? new ApiFailure('NETWORK', '获取出题进度超时，请稍后重试。') : networkFailure(error);
+      if (!retries || !['NETWORK', 'OFFLINE'].includes(failure.code)) throw failure;
+    } finally {
+      clearTimeout(timeout);
+      signal.removeEventListener('abort', cancel);
+    }
+    // 沿用原出题请求的幂等键，或从相同游标续读，避免重新计费或重复落题。
+    await waitForPreviewPoll(signal);
+  }
+}
+
+async function generatePreview(input: GenerateInput, signal: AbortSignal, onEvent: (e: GenEvent) => void): Promise<void> {
+  const start = await requestPreviewJob<{ jobId: string } | null>('/api/generate', {
+    method: 'POST',
+    headers: { ...headers(), Accept: 'application/json' },
+    body: JSON.stringify(input),
+  }, signal);
+  if (typeof start?.jobId !== 'string' || !start.jobId) throw new ApiFailure('NETWORK', '试用后台未返回出题任务。');
+  const { jobId } = start;
+  if (signal.aborted) {
+    void cancelJob(jobId);
+    throw new ApiFailure('ABORTED', '已取消');
+  }
+  onEvent({ event: 'job', data: { jobId } });
+  const path = `/api/jobs/${encodeURIComponent(jobId)}`;
+  let after = 0;
+  try {
+    for (;;) {
+      const batch = await requestPreviewJob<{ events: GenEvent[]; next: number } | null>(`${path}?after=${after}`, {}, signal);
+      if (!Array.isArray(batch?.events) || batch.next !== after + batch.events.length) {
+        throw new ApiFailure('NETWORK', '试用后台返回的出题进度异常。');
+      }
+      for (const event of batch.events) {
+        if (signal.aborted) throw new ApiFailure('ABORTED', '已取消');
+        if (event.event === 'job') continue;
+        if (event.event === 'error') throw new ApiFailure(event.data.code, event.data.message);
+        onEvent(event);
+        if (event.event === 'done') return;
+      }
+      after = batch.next;
+      await waitForPreviewPoll(signal);
+    }
+  } catch (error) {
+    if (error instanceof ApiFailure && ['NETWORK', 'OFFLINE'].includes(error.code)) void cancelJob(jobId);
+    throw error;
+  }
+}
+
+/** 逐个回调出题事件。单文件版用短请求读取进度，其他版本仍用 SSE。 */
 export async function generateStream(input: GenerateInput, signal: AbortSignal, onEvent: (e: GenEvent) => void): Promise<void> {
   assertNotTutorial();
+  if (isHtmlPreview) return generatePreview(input, signal, onEvent);
   let res: Response;
   try {
     res = await apiFetch('/api/generate', { method: 'POST', headers: headers(), body: JSON.stringify(input), signal });

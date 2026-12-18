@@ -4,7 +4,8 @@ import { aiRouteTimeoutMs } from '../config.js';
 import { ApiError } from '../errors.js';
 import { generateVerifiedQuestion } from '../harness/questionLoop.js';
 import { HarnessStore } from '../harness/store.js';
-import { cancelJob, createJob, emit, findByKey, finish, type Job, type JobEvent } from '../jobs.js';
+import { isHtmlPreviewRequest } from '../htmlPreview.js';
+import { cancelJob, createJob, emit, findByKey, finish, getJob, type Job, type JobEvent } from '../jobs.js';
 import { type BankRefPromptItem } from '../prompts.js';
 import { generateRequestSchema, type GenerateRequest } from '../schemas.js';
 import { subjectOf } from '../shared/subjects.js';
@@ -14,6 +15,19 @@ import type { BankQuestionRecord, Repo } from '../storage/repo.js';
 import { checkImageSize, ensureModelConfigured, parseBody } from './common.js';
 
 const TERMINAL = new Set(['done', 'error']);
+const PREVIEW_POLL_IDLE_MS = 90_000;
+const pollLeases = new WeakMap<Job, NodeJS.Timeout>();
+
+function renewPollLease(job: Job) {
+  clearTimeout(pollLeases.get(job));
+  pollLeases.delete(job);
+  if (job.status !== 'running') return;
+  const lease = setTimeout(() => {
+    pollLeases.delete(job);
+    if (job.listeners.size === 0) cancelJob(job);
+  }, PREVIEW_POLL_IDLE_MS).unref();
+  pollLeases.set(job, lease);
+}
 
 function toBankPromptItem(r: BankQuestionRecord): BankRefPromptItem {
   const q = r.question as {
@@ -50,20 +64,21 @@ async function runGenerate(job: Job, body: GenerateRequest, repo?: Repo) {
   let totalRepaired = 0;
   let totalFigured = 0;
 
-  const hasHarness = Boolean(
-    repo?.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'teaching_contexts'").get(),
-  );
-  const hStore = hasHarness && repo ? new HarnessStore(repo) : null;
-  const teachingCtx = hStore ? hStore.getActiveTeachingContext(subjectOf(body.params.subject)) : null;
-  const runRec = hStore
-    ? hStore.createRun({
-        id: job.id,
-        kind: 'generate',
-        goal: `${body.params.subject} · ${body.params.difficulty} × ${total}${teachingCtx ? `（护栏：${teachingCtx.name}）` : ''}`,
-      })
-    : null;
+  let hStore: HarnessStore | null = null;
+  let runRec: ReturnType<HarnessStore['createRun']> | null = null;
 
   try {
+    const hasHarness = Boolean(
+      repo?.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'teaching_contexts'").get(),
+    );
+    hStore = hasHarness && repo ? new HarnessStore(repo) : null;
+    const teachingCtx = hStore?.getActiveTeachingContext(subjectOf(body.params.subject)) ?? null;
+    runRec = hStore?.createRun({
+      id: job.id,
+      kind: 'generate',
+      goal: `${body.params.subject} · ${body.params.difficulty} × ${total}${teachingCtx ? `（护栏：${teachingCtx.name}）` : ''}`,
+    }) ?? null;
+
     let bankSources: BankRefPromptItem[] = [];
     let bankRefs: BankRefPromptItem[] = [];
 
@@ -165,18 +180,38 @@ async function runGenerate(job: Job, body: GenerateRequest, repo?: Repo) {
     }
   } finally {
     clearTimeout(timer);
+    clearTimeout(pollLeases.get(job));
+    pollLeases.delete(job);
   }
 }
 
 export function registerGenerate(app: FastifyInstance, repo?: Repo) {
+  app.get<{ Params: { id: string }; Querystring: { after?: string } }>('/api/jobs/:id', async (req, reply) => {
+    if (!isHtmlPreviewRequest()) throw new ApiError('NOT_FOUND', '接口不存在。', 404);
+    reply.header('Cache-Control', 'no-store');
+    const identity = identify(req);
+    const job = getJob(req.params.id);
+    if (!job || job.identity !== identity || job.kind !== 'generate') {
+      throw new ApiError('JOB_NOT_FOUND', '任务不存在或已过期。', 404);
+    }
+    const cursor = req.query.after ?? '0';
+    const after = Number(cursor);
+    if (typeof cursor !== 'string' || !/^\d+$/.test(cursor) || !Number.isSafeInteger(after) || after > job.events.length) {
+      throw new ApiError('BAD_REQUEST', '任务进度位置无效。', 400);
+    }
+    renewPollLease(job);
+    return { events: job.events.slice(after), next: job.events.length };
+  });
+
   app.post('/api/generate', async (req, reply) => {
     ensureModelConfigured('reasoning');
     const identity = identify(req);
     const body = parseBody(generateRequestSchema, req.body);
     checkImageSize(body.image);
 
+    const poll = isHtmlPreviewRequest() && req.headers.accept === 'application/json';
     let job = findByKey(identity, 'generate', body.idempotencyKey);
-    if (job && (job.status === 'cancelled' || job.status === 'failed'))
+    if (!poll && job && (job.status === 'cancelled' || job.status === 'failed'))
       throw new ApiError('JOB_CANCELLED', '该出题请求已结束，请重新点击生成。', 409);
     if (!job) {
       hitRate(identity);
@@ -185,6 +220,10 @@ export function registerGenerate(app: FastifyInstance, repo?: Repo) {
       void runGenerate(job, body, repo);
     }
     const j = job;
+    if (poll) {
+      renewPollLease(j);
+      return reply.header('Cache-Control', 'no-store').code(202).send({ jobId: j.id });
+    }
 
     // SSE：重放已有事件，再订阅后续事件
     reply.hijack();
@@ -215,7 +254,7 @@ export function registerGenerate(app: FastifyInstance, repo?: Repo) {
         clearInterval(ping);
         j.listeners.delete(write);
         // 无人再收听时立即停止计费侧调用
-        if (j.listeners.size === 0) cancelJob(j);
+        if (j.listeners.size === 0 && !pollLeases.has(j)) cancelJob(j);
       }
     });
     for (const e of j.events) {

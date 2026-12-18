@@ -10,7 +10,7 @@ const apiPort = process.env.WEDUBOARD_API_PORT ?? '8787';
 
 export default defineConfig(({ command, mode }) => {
   const singleFile = command === 'build' && mode === 'html-file';
-  const settings = singleFile ? readHtmlFileSettings() : { apiUrl: '', trialCode: '', cacheNamespace: '' };
+  const settings = singleFile ? readHtmlFileSettings() : { apiUrl: '', trialCode: '', cacheNamespace: '', sourceUrl: '' };
 
   return {
     plugins: [react(), ...(singleFile ? [htmlFileBuild()] : [])],
@@ -20,6 +20,7 @@ export default defineConfig(({ command, mode }) => {
       __WB_FILE_API_URL__: JSON.stringify(settings.apiUrl),
       __WB_FILE_TRIAL_CODE__: JSON.stringify(settings.trialCode),
       __WB_FILE_CACHE_NAMESPACE__: JSON.stringify(settings.cacheNamespace),
+      __WB_FILE_SOURCE_URL__: JSON.stringify(settings.sourceUrl),
     },
     server: {
       host: '127.0.0.1',

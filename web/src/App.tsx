@@ -72,6 +72,7 @@ import { teachingContextStore, useTeachingContexts } from './harness/contextStor
 import { dataUrlToPngFile, getDesktopBridge, isProjectorMode, useDualScreenSync, type DesktopUpdateState } from './harness/desktopBridge';
 
 const TEXT_SIZE = 28;
+const HTML_PREVIEW_SOURCE_URL = typeof __WB_FILE_SOURCE_URL__ === 'string' ? __WB_FILE_SOURCE_URL__ : '';
 
 const TUTORIAL_SCRIPT: TutorialScript = { banner: TUTORIAL_BANNER, recognize: tutorialRecognition, questions: tutorialQuestions };
 
@@ -1023,6 +1024,11 @@ export function App() {
               >
                 WY
               </button>
+            )}
+            {isHtmlPreview && HTML_PREVIEW_SOURCE_URL && (
+              <a className="board-credit-btn" href={HTML_PREVIEW_SOURCE_URL} target="_blank" rel="noopener noreferrer">
+                试用版源码
+              </a>
             )}
           </div>
         </div>

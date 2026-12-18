@@ -18,8 +18,13 @@ export function readHtmlFileSettings() {
   if (!trialCode || !/^[A-Za-z0-9_-]{16,}$/.test(trialCode)) {
     throw new Error('WEDUBOARD_HTML_TRIAL_CODE 须使用至少 16 位的随机字母、数字、下划线或连字符。');
   }
+  const sourceLink = process.env.WEDUBOARD_HTML_SOURCE_URL?.trim();
+  const sourceUrl = sourceLink && URL.canParse(sourceLink) ? new URL(sourceLink) : undefined;
+  if (sourceLink && (!sourceUrl || sourceUrl.protocol !== 'https:' || sourceUrl.username || sourceUrl.password || /[?#]/.test(sourceLink))) {
+    throw new Error('WEDUBOARD_HTML_SOURCE_URL 须为不带账号、密码、查询参数或片段的 HTTPS 网址。');
+  }
   const cacheNamespace = createHash('sha256').update(`${url.origin}\n${trialCode}`).digest('hex').slice(0, 24);
-  return { apiUrl: url.origin, trialCode, cacheNamespace };
+  return { apiUrl: url.origin, trialCode, cacheNamespace, sourceUrl: sourceUrl?.href ?? '' };
 }
 
 const icons: Record<string, string> = {
